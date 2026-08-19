@@ -19,10 +19,11 @@ const CALIBRATION_REFS = [
   { intensity: 0.59, observation: 'molto ricco; candidato zona ottimale' },
   { intensity: 1.00, observation: 'forte; bordo saturazione' },
 ];
-const newCalibration = () => ({ id: crypto.randomUUID?.() || String(Date.now()), startedAt: Date.now(), tests: [], activeTest: null });
+const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const newCalibration = () => ({ id: newId(), startedAt: Date.now(), tests: [], activeTest: null });
 const defaultMemory = () => ({
   version: '0.4', createdAt: Date.now(), updatedAt: Date.now(), episodes: [], trace: {},
-  session: { id: crypto.randomUUID?.() || String(Date.now()), startedAt: Date.now(), contacts: 0 },
+  session: { id: newId(), startedAt: Date.now(), contacts: 0 },
   calibration: newCalibration(),
 });
 function migrateMemory(value) {
@@ -102,7 +103,7 @@ function normPoint(local) { if (!handBounds) return [0, 0, 0]; const min = handB
 function binKey(normalized) { return normalized.map(value => Math.max(0, Math.min(11, Math.floor(value * 12)))).join(':'); }
 function reinforce(sample, amount) { const keyName = binKey(normPoint(sample.local)); memory.trace[keyName] = (memory.trace[keyName] || 0) + amount; for (const traceKey in memory.trace) { if (traceKey !== keyName) memory.trace[traceKey] *= .9995; if (memory.trace[traceKey] < .0001) delete memory.trace[traceKey]; } }
 function markerAt(event, on = true) { if (!on) { marker.hidden = true; return; } const rect = canvas.parentElement.getBoundingClientRect(); marker.hidden = false; marker.style.left = `${event.clientX - rect.left}px`; marker.style.top = `${event.clientY - rect.top}px`; }
-function begin(event, intersection) { const test = memory.calibration.activeTest; active = { id: crypto.randomUUID?.() || String(Date.now()), startedAt: Date.now(), startPerf: performance.now(), intensity: test && !test.revealed ? test.intensity : +ui.intensity.value, calibrationTestId: test && !test.revealed ? test.id : null, samples: [] }; sample(event, intersection); }
+function begin(event, intersection) { const test = memory.calibration.activeTest; active = { id: newId(), startedAt: Date.now(), startPerf: performance.now(), intensity: test && !test.revealed ? test.intensity : +ui.intensity.value, calibrationTestId: test && !test.revealed ? test.id : null, samples: [] }; sample(event, intersection); }
 function sample(event, intersection) { if (!active || !intersection) return; const value = { t_ms: Math.round(performance.now() - active.startPerf), mesh: intersection.mesh, face: intersection.face, uv: intersection.uv, local: intersection.local, intensity: active.intensity }; active.samples.push(value); reinforce(value, Math.max(.001, active.intensity * .01)); }
 async function end() {
   if (!active) return; active.endedAt = Date.now(); active.duration_ms = Math.round(performance.now() - active.startPerf);
@@ -119,7 +120,7 @@ canvas.addEventListener('pointerup', event => { if (mode === 'touch') { event.pr
 function download(name, value) { const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }), anchor = document.createElement('a'); anchor.href = URL.createObjectURL(blob); anchor.download = name; anchor.click(); URL.revokeObjectURL(anchor.href); }
 $('#exportMemory').onclick = () => download(`metis-body-memory-${Date.now()}.json`, memory);
 $('#blindRecall').onclick = () => download(`metis-body-state-${Date.now()}.json`, bodyState());
-$('#newBlindTest').onclick = () => { const reference = CALIBRATION_REFS[Math.floor(Math.random() * CALIBRATION_REFS.length)]; memory.calibration.activeTest = { id: crypto.randomUUID?.() || String(Date.now()), createdAt: Date.now(), intensity: reference.intensity, referenceObservation: reference.observation, revealed: false }; ui.intensity.disabled = true; saveMemory(); };
+$('#newBlindTest').onclick = () => { const reference = CALIBRATION_REFS[Math.floor(Math.random() * CALIBRATION_REFS.length)]; memory.calibration.activeTest = { id: newId(), createdAt: Date.now(), intensity: reference.intensity, referenceObservation: reference.observation, revealed: false }; ui.intensity.disabled = true; saveMemory(); };
 $('#revealBlind').onclick = () => { const test = memory.calibration.activeTest; if (!test) return; test.revealed = true; test.revealedAt = Date.now(); test.perceptionNote = ui.perceptionNote.value.trim(); const saved = memory.calibration.tests.find(value => value.id === test.id); if (saved) Object.assign(saved, test); ui.intensity.disabled = false; saveMemory(); };
 $('#exportCalibration').onclick = () => download(`metis-calibration-session-${Date.now()}.json`, { schema: 'METIS_CALIBRATION_SESSION_V1', exportedAt: Date.now(), referenceObservations: CALIBRATION_REFS, session: memory.calibration, episodes: memory.episodes.filter(episode => episode.calibrationTestId) });
 $('#resetCalibration').onclick = () => { if (confirm('Azzerare solo la sessione di calibrazione? La memoria somatica persistente resterà intatta.')) { memory.calibration = newCalibration(); ui.intensity.disabled = false; ui.perceptionNote.value = ''; saveMemory(); ui.log.textContent = 'Sessione di calibrazione azzerata. Memoria somatica conservata.'; } };
