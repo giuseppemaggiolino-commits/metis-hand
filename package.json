@@ -1,0 +1,6 @@
+{
+  "name": "metis-hand",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test texture.test.mjs" }
+}
